@@ -1,0 +1,5 @@
+Package {
+    name: "winnet"
+    version: "0.1.0"
+    ffi: Ffi { symbols: ["winnet_*"] }
+}

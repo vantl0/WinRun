@@ -1,0 +1,18 @@
+# Ruflo local secrets and runtime data
+.env
+.env.local
+.env.*.local
+.claude-flow/data/
+.claude-flow/logs/
+.claude-flow/sessions/
+
+# Built app, Mac and tool files, compiled spy libraries
+WinRun.app/
+.DS_Store
+.claude/
+.claude-flow/
+.swarm/
+.hive-mind/
+*.dylib
+__pycache__/
+*.pkg

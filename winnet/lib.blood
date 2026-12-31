@@ -1,0 +1,102 @@
+// The socket values that differ between Windows and macOS. Everything else is the same number on both.
+// A library call gives 0 when it traps, so 0 always means failure here.
+
+/// The macOS number of a Windows address family.
+@export("winnet_family_to_mac")
+pub fn family_to_mac(win: u32, mut mac: u32) -> bool {
+    match win {
+        0 => { mac = 0 }
+        2 => { mac = 2 }
+        23 => { mac = 30 }
+        _ => { return false }
+    }
+    true
+}
+
+/// A Windows socket address as macOS wants it. Returns its length.
+@export("winnet_addr_to_mac")
+pub fn addr_to_mac(win: [u8], mut mac: [u8]) -> u32 {
+    if win.len() < 16 || mac.len() < 28 { return 0 }
+    let family = win[0].to_u32() + 256 * win[1].to_u32()
+    let n: u64 = match family {
+        2 => 16
+        23 => 28
+        _ => 0
+    }
+    if n == 0 || win.len() < n { return 0 }
+    mac[0] = if n == 16 { 16 } else { 28 }
+    mac[1] = if n == 16 { 2 } else { 30 }
+    for i in 2..n { mac[i] = win[i] }
+    if n == 16 { 16 } else { 28 }
+}
+
+/// A macOS socket address as Windows wants it. Returns its length.
+@export("winnet_addr_to_win")
+pub fn addr_to_win(mac: [u8], mut win: [u8]) -> u32 {
+    if mac.len() < 16 { return 0 }
+    let n: u64 = match mac[1] {
+        2 => 16
+        30 => 28
+        _ => 0
+    }
+    if n == 0 || mac.len() < n || win.len() < n { return 0 }
+    win[0] = if n == 16 { 2 } else { 23 }
+    win[1] = 0
+    for i in 2..n { win[i] = mac[i] }
+    if n == 16 { 16 } else { 28 }
+}
+
+/// The Windows Sockets error for a macOS errno. Windows took most numbers from BSD and added 10000.
+@export("winnet_error")
+pub fn error(errno: u32) -> u32 {
+    match errno {
+        1 => 10013
+        32 => 10054
+        102 => 10045
+        4 => 10004
+        9 => 10038
+        13 => 10013
+        14 => 10014
+        22 => 10022
+        24 => 10024
+        e if e >= 35 && e <= 65 => 10000 + e
+        _ => 10022
+    }
+}
+
+test "an IPv4 address goes both ways" {
+    let win: Vec<u8> = [2, 0, 0x1F, 0x90, 127, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0]
+    let mac = Vec.filled(28, 0u8)
+    assert(addr_to_mac(win, mut mac) == 16)
+    assert(mac[0] == 16 && mac[1] == 2 && mac[2] == 0x1F && mac[3] == 0x90 && mac[4] == 127 && mac[7] == 1)
+    let back = Vec.filled(28, 0u8)
+    assert(addr_to_win(mac, mut back) == 16)
+    for i in 0..16u64 { assert(back[i] == win[i]) }
+}
+
+test "an IPv6 address changes only its first two bytes" {
+    let win = Vec.filled(28, 7u8)
+    win[0] = 23
+    win[1] = 0
+    let mac = Vec.filled(28, 0u8)
+    assert(addr_to_mac(win, mut mac) == 28)
+    assert(mac[0] == 28 && mac[1] == 30 && mac[2] == 7 && mac[27] == 7)
+    let back = Vec.filled(28, 0u8)
+    assert(addr_to_win(mac, mut back) == 28)
+    for i in 0..28u64 { assert(back[i] == win[i]) }
+}
+
+test "a short or unknown address is refused" {
+    let short = Vec.filled(8, 0u8)
+    let odd = Vec.filled(16, 9u8)
+    let out = Vec.filled(28, 0u8)
+    assert(addr_to_mac(short, mut out) == 0)
+    assert(addr_to_mac(odd, mut out) == 0)
+}
+
+test "families and errors" {
+    let f: u32 = 9
+    assert(family_to_mac(23, mut f) && f == 30)
+    assert(!family_to_mac(5, mut f))
+    assert(error(35) == 10035 && error(61) == 10061 && error(32) == 10054 && error(9999) == 10022)
+}

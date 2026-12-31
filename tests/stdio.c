@@ -1,0 +1,15 @@
+// Standard streams: binary input, places in text files, and output that is still waiting when a program ends. test.sh gives one argument.
+#include "check.h"
+typedef struct FILE FILE; CRT FILE *__acrt_iob_func(u32); CRT int _setmode(int, int); CRT uz fread(void *, uz, uz, FILE *); CRT uz fwrite(const void *, uz, uz, FILE *); CRT int printf(const char *, ...); CRT int getchar(void); CRT void exit(int); CRT void abort(void); CRT FILE *fopen(const char *, const char *); CRT int fclose(FILE *); CRT char *fgets(char *, int, FILE *); CRT int ftell(FILE *); CRT int fseek(FILE *, int, int); CRT int ungetc(int, FILE *); CRT int fgetc(FILE *); CRT int remove(const char *); CRT FILE *freopen(const char *, const char *, FILE *); CRT int fputs(const char *, FILE *); CRT int fflush(FILE *);
+API H CreateThread(void *, uz, void *, void *, u32, u32 *); API void Sleep(u32); static u32 CB reader(void *p) { getchar(); return 0; }
+static int is(const char *c, const char *w) { for (; *c; c++) { const char *a = c, *b = w; while (*b && *a == *b) a++, b++; if (!*b && !*a) return 1; } return 0; }
+void start(void) {
+  const char *c = GetCommandLineA(); FILE *in = __acrt_iob_func(0); char b[64]; u64 n;
+  if (is(c, " binary")) { _setmode(0, 0x8000); n = fread(b, 1, 64, in); ExitProcess((u32)n); } if (is(c, " reopen")) { freopen(0, "rb", in); n = fread(b, 1, 64, in); ExitProcess((u32)n); } if (is(c, " text")) { n = fread(b, 1, 64, in); ExitProcess((u32)n); }
+  if (is(c, " leave")) { printf("still here"); ExitProcess(0); } if (is(c, " abort")) { printf("still here"); abort(); } if (is(c, " crash")) { printf("still here"); *(volatile int *)8 = 1; } if (is(c, " busy")) { CreateThread(0, 0, reader, 0, 0, 0); Sleep(100); printf("still here"); fflush(0); exit(3); }
+  FILE *f = fopen("t.txt", "wb"); fwrite("a\r\nb\r\nc\r\n", 1, 9, f); fclose(f); f = fopen("t.txt", "r"); CHECK(ftell(f) == 0 && fgets(b, 9, f) && ftell(f) == 3); int at = ftell(f); CHECK(fgets(b, 9, f) && same(b, "b\n") && ftell(f) == 6); CHECK(!fseek(f, at, 0) && ftell(f) == 3 && fgets(b, 9, f) && same(b, "b\n"));
+  CHECK(fgetc(f) == 'c' && ftell(f) == 7 && ungetc('c', f) == 'c' && ftell(f) == 6 && fgetc(f) == 'c' && fgetc(f) == '\n' && ftell(f) == 9 && fgetc(f) == -1 && ftell(f) == 9); CHECK(!fseek(f, -3, 2) && fgetc(f) == 'c' && !fseek(f, -4, 1) && fgetc(f) == 'b'); fclose(f);
+  f = fopen("t.txt", "wb"); for (int i = 0; i < 20000; i++) fwrite("0123456\r\n", 1, 9, f); fclose(f); f = fopen("t.txt", "r"); for (int i = 1; i <= 20000; i++) if (!fgets(b, 64, f) || !same(b, "0123456\n") || ftell(f) != i * 9) { CHECK(!"place in a long file"); break; } CHECK(!fseek(f, 9 * 12345 + 3, 0) && fgets(b, 64, f) && same(b, "3456\n") && ftell(f) == 9 * 12346); fclose(f);
+  f = fopen("t.txt", "r+"); CHECK(fgets(b, 64, f) && same(b, "0123456\n") && !fseek(f, 9, 0) && fputs("XY", f) >= 0 && !fseek(f, 9, 0) && fgets(b, 64, f) && same(b, "XY23456\n")); fclose(f); f = fopen("t.txt", "rb"); CHECK(fread(b, 1, 9, f) == 9 && b[7] == '\r' && ftell(f) == 9); fclose(f); CHECK(!remove("t.txt"));
+  done("stdio");
+}
